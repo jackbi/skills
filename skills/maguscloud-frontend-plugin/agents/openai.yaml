@@ -1,0 +1,4 @@
+interface:
+  display_name: "麦杰云平台前端插件开发"
+  short_description: "按麦杰云平台真实包能力开发、接入、联调并验收前端插件"
+  default_prompt: "使用 $maguscloud-frontend-plugin，按照麦杰云平台真实包的约定创建或维护前端插件。"
