@@ -274,6 +274,7 @@ CLI 当前提供 `vue3`、`vue2`、`dashboard`、`uniapp`、`sis`。本技能覆
 | --- | --- |
 | `SKILL.md` | 触发、范围、模式选择、参考路由、平台不变量、创建脚本、实施流程、最终汇报要求 |
 | `scripts/create-maguscloud-project.mjs` | 调用平台 CLI 创建模板、校验空目录、回填身份/端口/后端、可选安装依赖 |
+| `references/architecture-and-usage.md` | 整理 `docs/` 中的主/子应用架构、目录职责、依赖分层、初始化、开发流程、五种页面模式、平台能力地图与阅读顺序 |
 | `references/platform-project.md` | CLI 脚手架、模板选择/身份/环境变量、Vue 3/Vue 2 qiankun、宿主契约、API 前缀/缓存键、dashboard/uni-app 边界、模板陷阱 |
 | `references/maguscloud-plus-hooks.md` | 安装、全局注册/属性、导出映射、分页 Hook、tree/dialog/form/menu/date/message/query-cache、仅源码 Hook |
 | `references/maguscloud-plus-components.md` | 各组件 props/events/slots/暴露方法及组件缺陷 |

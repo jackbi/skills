@@ -45,6 +45,7 @@ skills/
 
 - 入口：`skills/maguscloud-frontend-plugin/SKILL.md`
 - 自然语言调用示例：`$maguscloud-frontend-plugin 创建一个 vue3 项目`
+- 架构总览与页面模式：`skills/maguscloud-frontend-plugin/references/architecture-and-usage.md`
 - 工程规范：`skills/maguscloud-frontend-plugin/references/code-standards.md`
 - 平台模板与接入：`skills/maguscloud-frontend-plugin/references/platform-project.md`
 - 组件与 Hooks：`skills/maguscloud-frontend-plugin/references/maguscloud-plus-components.md`、`maguscloud-plus-hooks.md`
@@ -58,7 +59,7 @@ skills/
 | --- | --- | --- |
 | 分页查询 | `MgLayout` + `MgSearch` + `el-table` + `MgPaging` + `useTablePaging` | `MagusMainLayout` + `MagusSearch` + `el-table` + `MagusPaging` + `useTablePaging`（V1；V2/V3 按后端契约选择） |
 | 无分页查询 | `MgLayout` + `MgSearch` + `el-table` | `MagusMainLayout` + `MagusSearch` + `el-table` |
-| 左侧树 + 列表 | `MgLayout(aside+main)` + `MgTree` + `useTree` + `router-view` | `MagusMainLayout`（左面板）+ `MagusTree` + `useTree` + `router-view` |
+| 左侧树 + 列表 | `MgLayout(aside+main)` + `MgTree` + `useTree` + `router-view` | `MagusMainLayout`（left/tab/main）+ `MagusTree` + `MagusTab` + `useTree` + `router-view` |
 | 新增/编辑 | `MgAddTemplate` + `el-form` + `useForm` + `useMessageConfig` | `MagusAddTemplate` + `el-form` + `useForm` + `useMessageConfig` |
 | 弹窗表单 | `MgDialog` + `el-form` + `useDialog` + `useForm` | `MagusDialog` + `el-form` + `useDialog` + `useForm` |
 | Handsontable 报表 | `MgLayout` + `useHandsontable` | 无内置等价 Hook（CloudSIS 专属） |

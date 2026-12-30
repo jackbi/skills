@@ -56,6 +56,7 @@ description: 按麦杰云平台（MagusCloud）真实包与 CLI 模板创建、�
 
 只阅读当前任务需要的参考文件，再按其中列出的权威源码核对：
 
+- 云平台前端架构、主应用/插件职责、依赖分层、页面模式与能力地图：[references/architecture-and-usage.md](references/architecture-and-usage.md)
 - 启动项目、选择模板、配置 qiankun、平台数据/事件、鉴权、API 前缀：[references/platform-project.md](references/platform-project.md)
 - 选择与配置 UI 组件：[references/maguscloud-plus-components.md](references/maguscloud-plus-components.md)
 - 插件注册、全局属性、分页 Hook 与组合式函数：[references/maguscloud-plus-hooks.md](references/maguscloud-plus-hooks.md)
@@ -68,6 +69,15 @@ description: 按麦杰云平台（MagusCloud）真实包与 CLI 模板创建、�
 - 对照上游包维护和审计本技能：[references/source-map.md](references/source-map.md)
 
 ## 平台核心不变量
+
+### 先建立主应用/插件分工的心智模型
+
+- 主应用（宿主）负责菜单、路由跳转、子应用注册、权限、站内信、202 任务，以及系统信息、用户信息、字典、参数等基础数据。
+- 前端插件是 qiankun 子应用，对应一个业务服务；本地可独立运行，生产由宿主加载。插件写业务页面和接口，不重造平台壳。
+- 宿主状态通过 `@ice/stark-data` 的 `store`/`event` 协作，不假设共享 Pinia/Vuex；宿主事件载荷和缓存键不要自造。
+- 页面优先套用五种标准模式：分页查询、无分页查询、左侧树 + 列表、新增/编辑、弹窗表单；具体组件、Hook 和骨架见 `references/architecture-and-usage.md` 与 `references/recipes.md`。
+- 数据链路是 `views/components → 平台组件与 Hooks → apiConfig（maguscloud-utils）/ catchUtil / stark-data`；API 前缀来自 `.env.*`，不要硬编码后端地址。
+- 页面框架真实名称是 `MagusMainLayout` / `MagusDefaultSidebarLayout` / `MagusAddTemplate` / `MagusDialog`，不要使用不存在的 `MagusLayout`。
 
 ### 区分独立运行与 qiankun 嵌入
 

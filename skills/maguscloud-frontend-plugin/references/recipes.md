@@ -3,6 +3,7 @@
 目录：
 
 - [复制前先确认](#复制前先确认)
+- [常用页面模式与骨架](#常用页面模式与骨架)
 - [Vue 3 qiankun 列表页](#vue-3-qiankun-列表页)
 - [详情跳转与筛选条件恢复](#详情跳转与筛选条件恢复)
 - [图片裁剪后自行上传](#图片裁剪后自行上传)
@@ -25,6 +26,350 @@
 - 动态表单生命周期与缺陷：[dynamic-form.md](dynamic-form.md)
 - 图标、国际化与全局类型：[icons-locale-types.md](icons-locale-types.md)
 - 模板配置与宿主契约：[platform-project.md](platform-project.md)
+
+## 常用页面模式与骨架
+
+先按任务选模式，再展开对应骨架。五种模式的职责与平台能力对应关系见 [architecture-and-usage.md](architecture-and-usage.md)。
+
+| 模式 | 组合 | 适用场景 |
+| --- | --- | --- |
+| 分页查询 | `MagusMainLayout` + `MagusSearch` + `el-table` + `MagusPaging` + `useTablePaging*` | 后端分页的标准列表页 |
+| 无分页查询 | `MagusMainLayout` + `MagusSearch` + `el-table` | 小数据量、固定列表或一次返回全部数据 |
+| 左侧树 + 列表 | `MagusMainLayout`（`layoutLeft` + `layoutTab` + `layoutMain`）+ `MagusTree` + `MagusTab` + `useTree` + `router-view` | 组织/设备/区域树，右侧展示选中节点内容 |
+| 新增/编辑 | `MagusAddTemplate` + `el-form` + `useForm` + `useMessageConfig` | 整页表单与固定底部操作栏 |
+| 弹窗表单 | `MagusDialog` + `el-form` + `useDialog` + `useForm` | 字段较少的快速新增、编辑、确认或选择 |
+
+### 标准分页列表页
+
+下面给出与平台标准内容页一致的外层骨架；查询参数、排序、删除、列显隐等完整逻辑见下一节 [Vue 3 qiankun 列表页](#vue-3-qiankun-列表页)。
+
+```vue
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useTablePagingV2 } from '@maguscloud/maguscloud-plus';
+
+interface DeviceRow {
+  id: string;
+  name: string;
+  status: string;
+}
+
+interface SearchExpose {
+  defaultValidate(): Promise<boolean>;
+  defaultResetForm(): void;
+}
+
+const router = useRouter();
+const filters = reactive({ name: '' });
+const searchRef = ref<SearchExpose>();
+
+const {
+  query: { page, size },
+  count,
+  tableLoading,
+  tableData,
+  handleSizeChange,
+  handleCurrentChange,
+  queryAction,
+  queryTableData,
+} = useTablePagingV2<DeviceRow[]>(() => load());
+
+async function load() {
+  return queryTableData('/api/platform/devices', {
+    name: filters.name,
+    page: page.value,
+    size: size.value,
+  });
+}
+
+const search = async () => {
+  if (!searchRef.value) return;
+  try {
+    await searchRef.value.defaultValidate();
+  } catch {
+    return;
+  }
+  queryAction();
+};
+
+const reset = () => {
+  searchRef.value?.defaultResetForm();
+  queryAction();
+};
+
+const openCreate = () => router.push({ name: 'DeviceCreate' });
+
+onMounted(load);
+</script>
+
+<template>
+  <MagusMainLayout>
+    <template #layoutSearch>
+      <MagusSearch ref="searchRef" :defult-model="filters">
+        <template #form>
+          <el-form-item label="名称" prop="name">
+            <el-input v-model="filters.name" clearable />
+          </el-form-item>
+        </template>
+        <template #buttons>
+          <el-button type="primary" @click="search">查询</el-button>
+          <el-button @click="reset">重置</el-button>
+        </template>
+      </MagusSearch>
+    </template>
+
+    <template #mainButton>
+      <el-button type="primary" @click="openCreate">新增</el-button>
+    </template>
+
+    <template #layoutMain>
+      <el-table v-loading="tableLoading" :data="tableData" height="100%">
+        <el-table-column prop="name" label="名称" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="status" label="状态" width="120">
+          <template #default="{ row }">
+            <MagusDictLabel code="device_status" :value="String(row.status)" />
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
+
+    <template #mainPagebar>
+      <MagusPaging
+        :current-page="page"
+        :page-size="size"
+        :total="count"
+        @size-change="handleSizeChange"
+        @current-change="handleCurrentChange"
+      />
+    </template>
+  </MagusMainLayout>
+</template>
+```
+
+要点：
+
+- `MagusMainLayout` 必须有确定高度；`layoutMain` 内部用 `height="100%"` 或显式内部滚动。
+- `MagusSearch` 的 `defultModel` 拼写是运行时 API；查询前同时校验主表单和展开表单（见下一节）。
+- 分页 Hook 按后端契约选择 V1/V2/V3；本例假设 V2（`page/size`、请求 `page - 1`、`totalElements`）。
+- `MagusDictLabel` 依赖已经加载的字典缓存，页面挂载前要保证 `/api/platform/initials/dict` 已完成或加加载守卫。
+
+### 左侧树 + 列表页
+
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useTree } from '@maguscloud/maguscloud-plus';
+import { apiConfig } from '@maguscloud/maguscloud-utils';
+
+interface OrgNode {
+  entityId: string;
+  nodeId?: string;
+  text: string;
+  icon?: string;
+  children?: OrgNode[];
+}
+
+const route = useRoute();
+const router = useRouter();
+const treeData = ref<OrgNode[]>([]);
+const tabData = [{ path: '/org', text: '组织信息', sonPath: [] }];
+
+const {
+  expandedKeys,
+  magusIconClass,
+  magusTreeRef,
+  nodeData,
+  setCurrentNode,
+  treeNoDataLink,
+} = useTree(() => loadTree(), 'entityId');
+
+async function loadTree() {
+  const rows = await apiConfig.get<OrgNode[]>('/api/platform/org/tree');
+  treeData.value = rows;
+  if (!rows.length) {
+    treeNoDataLink('Org-Empty');
+    return;
+  }
+  setCurrentNode(rows, 'Org-Detail');
+}
+
+const clickNode = (payload: OrgNode) => {
+  router.push({ name: 'Org-Detail', params: { entityId: payload.entityId } });
+};
+
+const goPath = (tab: { path: string }) => router.push(tab.path);
+
+onMounted(loadTree);
+</script>
+
+<template>
+  <MagusMainLayout>
+    <template #layoutLeft>
+      <MagusTree
+        ref="magusTreeRef"
+        :data="treeData"
+        node-key="entityId"
+        :expanded-keys="expandedKeys"
+        :magus-icon-class="magusIconClass"
+        :is-edit="false"
+        @node-click="clickNode"
+        @reload-tree="loadTree"
+      />
+    </template>
+
+    <template #layoutTab>
+      <MagusTab :tab-data="tabData" @go-path="goPath" />
+    </template>
+
+    <template #layoutMain>
+      <router-view v-if="route.params.entityId && route.params.entityId !== 'null'" :node-data="nodeData" />
+      <el-empty v-else description="请选择左侧节点" />
+    </template>
+  </MagusMainLayout>
+</template>
+```
+
+路由需要声明 `entityId` 参数，例如父路由 `/org/:entityId?`，详情子路由 `name: 'Org-Detail'`。要点：
+
+- Vue 3 的 `MagusTree` 点击事件是 `@node-click`，不是 Vue 2 的 `@click-node`；数据 prop 是 `:data`，不是 `:tree-data`。
+- `useTree` 读取 `$route.params.entityId`，通过 `setCurrentNode` 选中首节点并跳转；切换树数据或只改 query 不会自动重载。
+- 自定义 `nodeKey` 时仍要提供 `nodeId`，否则 `useTree` 的选中判断可能异常；保持默认 `entityId`/`nodeId` 最稳妥。
+- 空树时 `treeNoDataLink` 需要目标路由存在；否则改为本地渲染空态，不要跳到不存在的路由。
+
+### 新增/编辑页
+
+```vue
+<script setup lang="ts">
+import { reactive } from 'vue';
+import { useRouter } from 'vue-router';
+import { useForm, useMessageConfig } from '@maguscloud/maguscloud-plus';
+import { apiConfig } from '@maguscloud/maguscloud-utils';
+
+const router = useRouter();
+const { formRef, validate } = useForm();
+const { successDefault } = useMessageConfig();
+const form = reactive({ name: '', code: '' });
+
+const save = async () => {
+  try {
+    await validate();
+  } catch {
+    return;
+  }
+  try {
+    await apiConfig.post('/api/platform/devices', form);
+    successDefault('保存成功');
+    router.back();
+  } catch {
+    return;
+  }
+};
+</script>
+
+<template>
+  <MagusAddTemplate title="新增设备">
+    <template #header>
+      <el-button @click="router.back()">返回</el-button>
+    </template>
+
+    <template #main>
+      <el-form ref="formRef" :model="form" label-width="100px">
+        <el-form-item
+          label="名称"
+          prop="name"
+          :rules="[{ required: true, message: '请输入名称', trigger: 'blur' }]"
+        >
+          <el-input v-model="form.name" />
+        </el-form-item>
+        <el-form-item label="编码" prop="code">
+          <el-input v-model="form.code" />
+        </el-form-item>
+      </el-form>
+    </template>
+
+    <template #footer>
+      <el-button @click="router.back()">取消</el-button>
+      <el-button type="primary" @click="save">保存</el-button>
+    </template>
+  </MagusAddTemplate>
+</template>
+```
+
+要点：
+
+- `MagusAddTemplate` 使用绝对定位和 `height: 100%`，父容器必须有确定高度。
+- `formRef` 绑定到 `el-form`；`validate()` 通过 resolve `true`、校验失败 reject `false`，必须 `try/catch`。
+- 编辑页在 `onMounted` 读取路由参数并按接口回填，提交前再校验；保存成功后按项目路由习惯返回列表或详情。
+- `apiConfig` 拦截器已经负责失败提示；业务层 `catch` 主要用于中止后续流程，不要重复弹出同一个错误。
+
+### 弹窗表单
+
+```vue
+<script setup lang="ts">
+import { reactive } from 'vue';
+import { useDialog, useForm, useMessageConfig } from '@maguscloud/maguscloud-plus';
+import { apiConfig } from '@maguscloud/maguscloud-utils';
+
+const emit = defineEmits<{ saved: [] }>();
+const { isShow, loading, show, cancel } = useDialog();
+const { formRef, validate } = useForm();
+const { successDefault } = useMessageConfig();
+const form = reactive({ name: '' });
+
+const open = (row?: { name?: string }) => {
+  form.name = row?.name ?? '';
+  show();
+};
+
+const submit = async () => {
+  try {
+    await validate();
+  } catch {
+    return;
+  }
+  loading.value = true;
+  try {
+    await apiConfig.post('/api/platform/devices', form);
+    successDefault('保存成功');
+    await cancel();
+    emit('saved');
+  } finally {
+    loading.value = false;
+  }
+};
+
+defineExpose({ open });
+</script>
+
+<template>
+  <MagusDialog :is-show="isShow" title="新增设备" width="520px" :before-close="cancel">
+    <template #dialogContent>
+      <el-form ref="formRef" :model="form" label-width="80px">
+        <el-form-item
+          label="名称"
+          prop="name"
+          :rules="[{ required: true, message: '请输入名称', trigger: 'blur' }]"
+        >
+          <el-input v-model="form.name" />
+        </el-form-item>
+      </el-form>
+    </template>
+
+    <template #dialogBtn>
+      <el-button @click="cancel">取消</el-button>
+      <el-button type="primary" :loading="loading" @click="submit">确定</el-button>
+    </template>
+  </MagusDialog>
+</template>
+```
+
+要点：
+
+- `MagusDialog` 用 `is-show` 控制显示，没有 `v-model:visible`；关闭时更新自己的 `isShow`，可用 `:before-close="cancel"` 或 `@close`。
+- 弹窗 `append-to-body=false`，放在有 `transform`、`overflow: hidden` 或低层叠上下文的祖先内可能被裁剪；尽量放在页面根附近。
+- 点击遮罩和 Escape 不会关闭弹窗；提交期间用 `loading` 防止重复点击，`finally` 中复位。
 
 ## Vue 3 qiankun 列表页
 
